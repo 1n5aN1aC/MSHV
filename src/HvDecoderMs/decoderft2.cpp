@@ -26,6 +26,7 @@
 //!   5        MyCall DxCall 73            (77 ap bits)
 //!   6        MyCall DxCall RR73          (77 ap bits)
 //!********
+#define I _Complex_I //2.76.8 QT6 problem
 DecoderFt2::DecoderFt2(int id)
 {
     pomFt.initPomFt();
@@ -57,6 +58,7 @@ DecoderFt2::DecoderFt2(int id)
     {
         for (int j= 0; j < 2; ++j) ndec[i][j] = 0;
     }
+    band2 = 200;
     //////////end AP7//////////////////
 }
 DecoderFt2::~DecoderFt2()
@@ -87,6 +89,11 @@ static bool s_lapon2 = false;// only in mshv
 void DecoderFt2::SetStApDecode(bool f)
 {
     s_lapon2 = f; //qDebug()<<"s_lapon2="<<s_lapon2;
+}
+static uint8_t s_band2 = 0;
+void DecoderFt2::SetBandChangedStaticAll(uint8_t i)//2.76.7 for reset ap78
+{
+    s_band2 = i; 
 }
 static int s_nQSOProgress2 = 0;
 void DecoderFt2::SetStQSOProgress(int i)
@@ -649,15 +656,20 @@ void DecoderFt2::subtractft2(double *dd,int *itone,double f0,double dt)
     if (first_subsft2)
     {
         //! Create and normalize the filter
-        double window[NFILT+100] __attribute__((aligned(16)));//double *window= new double[NFILT+100];//
+        double window[NFILT+256] __attribute__((aligned(16)));//double *window= new double[NFILT+100];//
         double fac=1.0/double(NFFT);
         double sum=0.0;
+        for (int i = 0; i < NMAX+25; ++i) 
+		{ 
+			if (i < NFILT+100) window[i] = 0.0;
+			cw_subsft2[i] = 0.0+0.0*I;
+		}
         for (int j = -NFILT/2; j < NFILT/2; ++j)
         {//do j=-NFILT/2,NFILT/2
             window[j+offset_w]=cos(pi*(double)j/(double)NFILT)*cos(pi*(double)j/(double)NFILT);
             sum+=window[j+offset_w];
         }
-        pomAll.zero_double_comp_beg_end(cw_subsft2,0,NMAX+25);
+        //pomAll.zero_double_comp_beg_end(cw_subsft2,0,NMAX+25);
         if (sum<=0.0) // no devide by zero
             sum=0.01;
         for (int i = 0; i < NFILT+1; ++i)
@@ -669,7 +681,7 @@ void DecoderFt2::subtractft2(double *dd,int *itone,double f0,double dt)
         for (int i = 0; i < NMAX; ++i)
             cw_subsft2[i]*=fac;
         first_subsft2=false;
-        //delete [] window;
+        //qDebug()<<"SubCW="<<creal(cw_subsft2[13020])<<creal(cw_subsft2[30800])<<creal(cw_subsft2[40000]);
     }
     for (int i = 0; i < NFRAME; ++i)
     {
@@ -1295,9 +1307,9 @@ void DecoderFt2::ft2_clravg(int jseq)
 int DecoderFt2::ft2_even_odd(QString s)//res=0 (even first), or res=1 (odd second)
 {
     bool res = 0;
-    if (s.count()<6) return 0; //2.70 protection
-    int time_ss =  s.midRef(4,2).toInt();//get seconds 120023
-    int time_mm =  s.midRef(2,2).toInt();//get min 120023
+    if (s.size()<6) return 0; //2.70 protection
+    int time_ss =  s.mid(4,2).toInt();//get seconds 120023
+    int time_mm =  s.mid(2,2).toInt();//get min 120023
     int time_ms = 0;
     if      (time_ss == 3 || time_ss == 18 || time_ss == 33 || time_ss == 48) time_ms = 75;
     else if (time_ss == 7 || time_ss == 22 || time_ss == 37 || time_ss == 52) time_ms = 50;
@@ -1306,8 +1318,8 @@ int DecoderFt2::ft2_even_odd(QString s)//res=0 (even first), or res=1 (odd secon
     time_p = time_p % (375*2);
     if (time_p<375) res = 0;
     else res = 1;
-    /*int mm = s.midRef(2, 2).toInt();
-    int ss = s.midRef(4, 2).toInt(); // 2. Map the specific second offsets to 250ms units (0, 1, 2, or 3)
+    /*int mm = s.mid(2, 2).toInt();
+    int ss = s.mid(4, 2).toInt(); // 2. Map the specific second offsets to 250ms units (0, 1, 2, or 3)
     int quarter_units = 0;
     if      (ss % 15 == 3)  quarter_units = 3; // 0.75s -> 3 units
     else if (ss % 15 == 7)  quarter_units = 2; // 0.50s -> 2 units
@@ -1317,7 +1329,7 @@ int DecoderFt2::ft2_even_odd(QString s)//res=0 (even first), or res=1 (odd secon
     long total_units = (mm * 60 * 4) + (ss * 4) + quarter_units;
     // 4. Determine phase (Even/Odd 3.75s blocks)
     res = (total_units / 15) % 2;*/
-    /*int ss = s.midRef(4,2).toInt();
+    /*int ss = s.mid(4,2).toInt();
     if      (ss % 15 == 3)  res = 1; // 0.75s -> 3 units
     else if (ss % 15 == 7)  res = 0; // 0.50s -> 2 units
     else if (ss % 15 == 11) res = 1; // 0.25s -> 1 unit*/
@@ -1432,7 +1444,7 @@ void DecoderFt2::ft2_a7_save(QString nutc,double dt,double f,QString msg)
     f0[1][j][i]=f;
     msg0[1][j][i]=w[0].trimmed()+" "+w[1].trimmed();
     QString s = w[1].trimmed();
-    if (w[0].mid(0,3)=="CQ " && s.count()<=2)
+    if (w[0].mid(0,3)=="CQ " && s.size()<=2)
     {
         msg0[1][j][i]="CQ "+w[1].trimmed()+" "+w[2].trimmed();//Save "CQ DX Call_2" ???
     }
@@ -1697,12 +1709,12 @@ void DecoderFt2::PrintMsg(QString tmm,int nsnr,double xdt,double f1,QString mess
         have_dec = true;
         if (do_avg) ft2_clravg(jseq_a);
     }
-    if (!s_fopen2 && message.count()>2) ft2_a7_save(s_time2,xdt,f1,message);
+    if (!s_fopen2 && message.size()>2) ft2_a7_save(s_time2,xdt,f1,message);
 }
 //#define DEB_FALSEDEC
 uint8_t DecoderFt2::isFalseDecode(QString msg,int nsnr,double qual,bool do_avg,int nharderror,int i3,int n3)
 {
-    if (msg.count()<1) return 1;
+    if (msg.size()<1) return 1; 
     if (msg.indexOf("<> ")>-1 || msg.indexOf(" <>")>-1 || msg.startsWith("CQ_001 ")) return 2;
     if (do_avg && qual<0.01 && nharderror>40) return 3;//&& nsnr<-20
     int harde = 36;
@@ -1732,12 +1744,12 @@ uint8_t DecoderFt2::isFalseDecode(QString msg,int nsnr,double qual,bool do_avg,i
         harde = 36;
         if (!do_avg && nsnr<-16 && qual<0.55 && (nsnr<-18 || qual<0.17)) harde = 19;
         if ((nsnr<-18 || qual<0.3) && msg.indexOf(" R ")>-1 && nharderror>harde) return 13;
-        if ((nsnr<-18 || qual<0.3) && msg.count()>5)
+        if ((nsnr<-18 || qual<0.3) && msg.size()>5)
         {
-            if (msg.at(msg.count()-5)==' ')
+            if (msg.at(msg.size()-5)==' ')
             {
                 bool fend4D = true;
-                for (int i=msg.count()-4; i<msg.count(); ++i)
+                for (int i=msg.size()-4; i<msg.size(); ++i)
                 {
                     if (msg.at(i).isLetter())
                     {
@@ -1750,10 +1762,10 @@ uint8_t DecoderFt2::isFalseDecode(QString msg,int nsnr,double qual,bool do_avg,i
         }
         if (!do_avg && nsnr<-18 && msg.startsWith("CQ "))//CQ RY4UY4T6G
         {
-            QString s = msg.mid(3,msg.count()-3);
+            QString s = msg.mid(3,msg.size()-3);
             if (s.indexOf(' ')<0 && nharderror>harde) return 15;
         }//(n3==3 || n3==4) DEC Snr=-20 Qual=0.2450 Msg=1W5DTH 264HKO 21E KS Avg=0 nhrr=28 i3=0 n3=4 iap=0
-        if (i3==0 && (n3==3 || n3==4) && nsnr<-19 && nharderror>harde) return 16;//ARRL Field Day
+        if (i3==0 && (n3==0 || n3==3 || n3==4) && nsnr<-19 && nharderror>harde) return 16;//ARRL Field Day
     }
     return 0;
 }
@@ -2059,7 +2071,6 @@ void DecoderFt2::ft2_decode(double *dd,double f0a,double f0b,double f0a1,double 
     {
         if (ndec[1][jseq_a7]==0) c_zerop++; //2.66 HV add
         else c_zerop=0;
-
         int iz=ndec[1][jseq_a7];
         for (int i = 0; i < iz; ++i)
         {
@@ -2067,15 +2078,15 @@ void DecoderFt2::ft2_decode(double *dd,double f0a,double f0b,double f0a1,double 
             f0[0][jseq_a7][i]   = f0[1][jseq_a7][i];
             msg0[0][jseq_a7][i] = msg0[1][jseq_a7][i];
         }
-        int t_ss1 =  s_time2.midRef(4,2).toInt();
-        int t_mm1 =  s_time2.midRef(2,2).toInt();
-        int t_hh1 =  s_time2.midRef(0,2).toInt();
+        int t_ss1 =  s_time2.mid(4,2).toInt();
+        int t_mm1 =  s_time2.mid(2,2).toInt();
+        int t_hh1 =  s_time2.mid(0,2).toInt();
         int t_p1  = (t_hh1*3600)+(t_mm1*60)+t_ss1;
-        t_ss1 =  nutc0.midRef(4,2).toInt();
-        t_mm1 =  nutc0.midRef(2,2).toInt();
-        t_hh1 =  nutc0.midRef(0,2).toInt();
+        t_ss1 =  nutc0.mid(4,2).toInt();
+        t_mm1 =  nutc0.mid(2,2).toInt();
+        t_hh1 =  nutc0.mid(0,2).toInt();
         int t_p0  = (t_hh1*3600)+(t_mm1*60)+t_ss1;
-        if (t_p1-t_p0>11 || c_zerop>2)//2.66 HV add=3p   if (t_p1-t_p0>60 || c_zerop>3)//2.66 HV add=4p
+        if (t_p1-t_p0>11 || c_zerop>2 || s_band2!=band2)//2.66 HV add=3p   if (t_p1-t_p0>60 || c_zerop>3)//2.66 HV add=4p
         {
             //ft2 11 and 3 for 3 periods//15 and 4 for 4 periods ...
             //1. We lost 3 periods (no decode),= data is not actual, ap7 not permitted
@@ -2089,7 +2100,8 @@ void DecoderFt2::ft2_decode(double *dd,double f0a,double f0b,double f0a1,double 
             //dt0[0][1][i]=0.0;
             //f0[0][1][i]=0.0;
             //}
-            c_zerop=0;
+            c_zerop=0; //qDebug()<<"Reset2="<<s_band2<<band2;
+            band2=s_band2; 
         }
         else
         {
@@ -2183,11 +2195,11 @@ void DecoderFt2::ft2_decode(double *dd,double f0a,double f0b,double f0a1,double 
         int i3;
         int n3;
         bool unpk77_success;
-        if (mycall.count()<3) goto c10;//if(len(trim(mycall)) .lt. 3) go to 10
+        if (mycall.size()<3) goto c10;//if(len(trim(mycall)) .lt. 3) go to 10
 
         nohiscall=false;
         hiscall0_ft2=hiscall;
-        if (hiscall0_ft2.count()<3)//if(len(trim(hiscall0)).lt.3) then
+        if (hiscall0_ft2.size()<3)//if(len(trim(hiscall0)).lt.3) then
         {
             hiscall0_ft2=mycall;  //! use mycall for dummy hiscall - mycall won't be hashed.
             nohiscall=true;
@@ -2421,7 +2433,7 @@ c10:
             int i2=message.indexOf(" ",i1+1);
             QString call_1=message.mid(0,i1);
             QString call_2=message.mid(i1+1,i2-i1-1);
-            QString grid4 =message.mid(i2+1,4); //qDebug()<<i1<<i2+1<<i2+1+4<<message.count()<<message;
+            QString grid4 =message.mid(i2+1,4); //qDebug()<<i1<<i2+1<<i2+1+4<<message.size()<<message;
             //if(grid4.eq.'RR73' .or. index(grid4,'+').gt.0 .or. index(grid4,'-').gt.0) grid4='    '
             if (grid4=="RR73" || grid4.indexOf("+")>-1 || grid4.indexOf("-")>-1) grid4="    ";
             double xdt=dt0[0][jseqr][i];

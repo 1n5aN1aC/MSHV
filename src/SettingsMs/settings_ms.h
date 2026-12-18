@@ -97,11 +97,12 @@ public:
 signals:
     void InDevChanged(QString,int,int,int,int,int,int);//QString rate, 
     void OutDevChanged(QString dev,int,int buf);
-    void EmitTciSelect(int);//tci
+    void EmitTciSelect(int,int,bool);//tci
 
 private slots:
     void InChannelChanget(bool);
-    void InDeviceChanged(QString);    
+    void InDeviceChanged(QString);   
+    void intInDeviceChanged(int); 
     void OutDeviceChanged(QString);
 
 private:

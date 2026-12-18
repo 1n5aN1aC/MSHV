@@ -2,12 +2,11 @@
  * Copyright 2020 Hrisimir Hristov, LZ2HV
  * May be used under the terms of the GNU General Public License (GPL)
  */
-//#include "decoderms.h"
+#include <QRegularExpression> 
 #include "decoderpom.h"
-#include <QRegExp>
 #include <unistd.h>
-
 //#include <QtGui>
+
 //// F2A ///
 //nflags=FFTW_ESTIMATE;
 //if (npatience==1) nflags=FFTW_ESTIMATE_PATIENT;
@@ -304,6 +303,7 @@ void F2a::DestroyPlansAll(bool imid)
 //// END F2A ///
 
 ////  POMALL ///
+#define I _Complex_I //2.76.8 QT6 problem
 void PomAll::initPomAll()
 {
     for (int i = 0; i < NMAX_PT+50; ++i) pctile_shell_tmp[i] = 0.0;//int NMAX=141072;
@@ -826,21 +826,42 @@ c5:
     }
     goto c1;
 }
-bool PomAll::isStandardCall(QString w)//2.61 same as  MultiAnswerModW
+//#define SAVED_WORDS_MAX 50
+bool PomAll::isStandardCall(QString w0)//2.61 same as  MultiAnswerModW
 {
-    //static QRegularExpression standard_call_re {
-    //  R"(
-    //      ^\s*				# optional leading spaces
-    //      ( [A-Z]{0,2} | [A-Z][0-9] | [0-9][A-Z] )  # part 1
-    //      ( [0-9][A-Z]{0,3} )                       # part 2
-    //      (/R | /P)?			# optional suffix
-    //      \s*$				# optional trailing spaces
-    //  )", QRegularExpression::CaseInsensitiveOption | QRegularExpression::ExtendedPatternSyntaxOption};
-    //return standard_call_re.match (w).hasMatch ();
-    QRegExp rx("^\\s*([A-Z]{0,2}|[A-Z][0-9]|[0-9][A-Z])([0-9][A-Z]{0,3})(/R|/P)?\\s*$");
-    rx.setCaseSensitivity(Qt::CaseInsensitive);
-    bool res0 = rx.exactMatch(w); //qDebug()<<w<<res0;
-    return res0;
+	static bool s_res = true;
+	static QString ws = "_NO_CALL_";
+	if (w0.isEmpty()) return false;
+	if (w0=="CQ") return false;
+	if (ws==w0) return s_res;
+	ws = w0;
+    QRegularExpression rx("^\\s*([A-Z]{0,2}|[A-Z][0-9]|[0-9][A-Z])([0-9][A-Z]{0,3})(/R|/P)?\\s*$");
+    rx.setPatternOptions(QRegularExpression::CaseInsensitiveOption); 
+    s_res = rx.match(w0).hasMatch(); //qDebug()<<s_res;
+    return s_res;
+	/*static int pos_w0 = 0;
+	static bool s_res[SAVED_WORDS_MAX+5]={true};
+	static QString ws[SAVED_WORDS_MAX+5]={"_N_"};
+	if (w0.isEmpty()) return false;
+	if (w0=="CQ") return false;
+	int ifind = -1;
+	for (int i = 0; i<SAVED_WORDS_MAX; ++i)
+	{
+		if (ws[i]==w0)
+		{
+			ifind=i; //qDebug()<<"------>"<<w0;
+			break;
+		}
+	}
+	if (ifind>-1) return s_res[ifind];
+	ws[pos_w0] = w0;
+    QRegularExpression rx("^\\s*([A-Z]{0,2}|[A-Z][0-9]|[0-9][A-Z])([0-9][A-Z]{0,3})(/R|/P)?\\s*$");
+    rx.setPatternOptions(QRegularExpression::CaseInsensitiveOption); 
+    s_res[pos_w0] = rx.match(w0).hasMatch(); 
+    bool res1 = s_res[pos_w0]; //qDebug()<<"Add="<<pos_w0<<w0<<res1;
+    pos_w0++;
+	if (pos_w0>SAVED_WORDS_MAX-1) pos_w0=0; 
+    return res1;*/      
 }
 void PomAll::smo121(double *x,int beg,int nz)
 {
@@ -856,7 +877,7 @@ void PomAll::smo121(double *x,int beg,int nz)
 {
     bool res = true;
     bool spr = true;
-    short n = w.count();
+    short n = w.size();
     if (n<2) return false;
     if (w[n-2]=='/')
     {
@@ -904,7 +925,7 @@ bool PomAll::isStandardCall(QString callsign0)//not correct XX2XX/P or R is stan
 {
 	char callsign[100];
     strncpy(callsign,callsign0.toUtf8(),32);
-	int n = callsign0.count();
+	int n = callsign0.size();
 
     bool res = true;
     bool spr = true;
@@ -968,7 +989,7 @@ void PomFt::initPomFt()
 bool PomFt::isgrid4(QString s)
 {
     bool res = false;
-    if (s.count()>3)
+    if (s.size()>3)
     {
         int c1 = (int)s.at(0).toLatin1();
         int c2 = (int)s.at(1).toLatin1();

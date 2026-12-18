@@ -185,7 +185,7 @@ void MessageClient::impl::parse_message(QByteArray const& msg)
     x |= msg[3] & 0xFF;
     if (s != (qint32)NetworkMessage::Builder::magic) return;*/
     // protect from logger32 (0000)	<- msg
-    if (msg.count()<4) return; //2.70
+    if (msg.size()<4) return; //2.70
     QByteArray bmagic = msg.mid(0,4);
     if (bmagic.toHex() != "adbccbda") return; //from NetworkMessage.h -> "adbccbda" in hex for fast work
 
@@ -501,16 +501,27 @@ qint64 MessageClient::send_raw_datagramHV(QByteArray const& message) //,QHostAdd
     }
     return 0;
 }
+#if QT_VERSION >= QT_VERSION_CHECK(6, 5, 0)
+#include <QTimeZone>
+#endif 
 void MessageClient::logged_QSO(QStringList ls)
 {
     if (m_->server_port_ && !m_->server_.isNull())
-    {
+    { 
         // QDateTime dateTime2 = QDateTime::fromString("M1d1y9800:01:02","'M'M'd'd'y'yyhh:mm:ss");
         // dateTime is 1 January 1998 00:01:02
         QDateTime t_off = QDateTime::fromString(ls.at(0),"yyyyMMdd hh:mm:ss");
+#if QT_VERSION >= QT_VERSION_CHECK(6, 5, 0)         
+        t_off.setTimeZone(QTimeZone::UTC); 
+#else
         t_off.setTimeSpec(Qt::UTC);//2.68
+#endif
         QDateTime t_on = QDateTime::fromString(ls.at(10),"yyyyMMdd hh:mm:ss");
+#if QT_VERSION >= QT_VERSION_CHECK(6, 5, 0)
+		t_on.setTimeZone(QTimeZone::UTC);
+#else
         t_on.setTimeSpec(Qt::UTC);//2.68
+#endif
         quint64 f = ls.at(3).toLongLong();
 
         QByteArray message;
@@ -524,7 +535,7 @@ void MessageClient::logged_QSO(QStringList ls)
 
         m_->send_message(out, message);
         //m_->writeDatagram (message, m_->server_, m_->server_port_);
-        //qDebug() << "MessageClient Sent to=" <<message<<message.size()<<ls.at(4).toUtf8()<<f;
+        //qDebug() << "MessageClient Sent to=" <<message<<message.size()<<ls.at(4).toUtf8()<<f<<"Shema"<<m_->schema_;
         //qDebug() << ls;
     }
 }

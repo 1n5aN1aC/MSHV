@@ -4,10 +4,12 @@
  */
 #ifndef DECODERPOM_H
 #define DECODERPOM_H
+#include <QString>
 
 #include <complex.h>
 #define complex		_Complex
 #include "../Hv_Lib_fftw/fftw3.h"
+#undef I //2.76.8 QT6 problem
 #define NAMA_ 20
 #define NPMAX 100
 class HvThr
@@ -41,7 +43,7 @@ private:
     HvThr HvThr5;    
 };
 
-#include <QString>//2.61
+//#include <QString>//2.61
 #define NMAX_PT 141072 //need 141072
 class PomAll
 {
