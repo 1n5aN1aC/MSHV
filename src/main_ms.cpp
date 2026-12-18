@@ -4409,15 +4409,14 @@ void Main_Ms::Read_Settings(QString path)
     {
         QString line = in.readLine();
 
-        if (line=="[ms_settings]") //continue;
-            line = in.readLine();//next line
+        if (line=="[ms_settings]") continue;
 
         for (int i = 0; i < c_st_id; ++i)
         {
             if (isFindId(st_id[i],line,st_res[i]))
             {
                 //qDebug()<<i<<st_id[i];
-                line = in.readLine();
+                break;
                 //qDebug()<<i<<"idfind="<<st_id[i]<<"id="<<st_res[i];
             }
             //else
