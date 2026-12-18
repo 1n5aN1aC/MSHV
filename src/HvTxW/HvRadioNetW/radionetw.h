@@ -12,6 +12,7 @@
 //#include <QHostInfo>
 #include <QQueue>
 #include <QHash>
+#include <QRegularExpression>
 
 class MessageClient;
 class QTimer;
@@ -33,6 +34,7 @@ public:
 
 signals:
     void ConectionInfo(QString);
+    void EmitTelNetError(QString);
 
 public slots:
     void Connect(QString host,QString port,QString login_name,QString);
@@ -43,11 +45,16 @@ private slots:
     void readTelnet();
     void connected_s();
     void disconnected_s();
+    void TestAccess();
+    //void NoAnswerCheck();
+    //void StateChanged(QAbstractSocket::SocketState);
 
 private:
     //uint8_t stat_disp;
-	QRegExp rx_login;
-	QRegExp rx_passw;
+    //bool answer_check;
+    bool test_acc;
+	QRegularExpression rx_login;
+	QRegularExpression rx_passw;
     HvQthLoc THvQthLoc;
     bool tray_once_agen;
     bool is_pfx(QString s);
@@ -61,7 +68,7 @@ private:
     QString s_pass;
     QTcpSocket *socket;
     QString itcp_call_err;
-
+    
 protected:
 
 };
@@ -506,6 +513,7 @@ private slots:
     void PortTextChanged(QString);
     void SetConectionInfo(QString);
     void SetConectionTcpInfo(QString);
+    void SetTelNetError(QString);
     void StInfoChanged(QStringList,int);
     void Reconnect();
     void StartStopReport(bool);

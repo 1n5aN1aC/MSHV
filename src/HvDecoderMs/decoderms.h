@@ -5,11 +5,9 @@
 #ifndef DECODERMS_H
 #define DECODERMS_H
 
-#include <complex.h>
-#define complex		_Complex
-//#include "../Hv_Lib_fftw/fftw3.h"
-
-#include "decoderpom.h"
+#include <QObject>
+#include <QStringList>
+#include <QElapsedTimer>
 
 #include "../HvMsPlayer/libsound/HvGenFt8/gen_ft8.h"
 #include "../HvMsPlayer/libsound/HvGenFt8/gen_sfox.h"
@@ -51,6 +49,7 @@
 //#define	DEG_04		63
 //#define	SEP_04		1
 //end rand
+#include "decoderpom.h"
 class DecoderSFox : public QObject
 {
     Q_OBJECT
@@ -181,6 +180,7 @@ public:
     void SetStDecode(QString time,int mousebutton,bool);
     void SetStDecoderDeep(int d);
     void SetStApDecode(bool f);
+    void SetBandChangedStaticAll(uint8_t);
     void SetStQSOProgress(int,int);
     void SetStTxFreq(double f);
     void Decode3intFt(bool);//2.39 remm
@@ -225,6 +225,7 @@ private:
     double DEC_SAMPLE_RATE;
     double twopi;
     double pi;
+    uint8_t band8;
 
     bool f_new_p;
     //QString s_time8_prev;
@@ -276,6 +277,7 @@ private:
     bool ft8_downs_sync_bmet(double *,bool ap7,bool &,double &,double &,int &,int &,double s8_[79][8],
                              double *,double *,double *,double *,double *,int,int);
     void first_ft8b_and_ft8var(QString,int);
+    uint8_t isFalseDecode(QString msg,int xsnr,double qual,int nharderror,int,int);
     void ft8b(double *dd,bool &newdat,int nQSOProgress,double nfqso,double nftx,int ndepth,bool n4pas3int,bool lapon,
               double napwid,bool lsubtract,bool nagain,int cid,int cty,int,int &iaptype,double &f1,double &xdt,
               double xbase,int *apsym,int &nharderrors,double &dmin,int &nbadcrc,QString &message,
@@ -428,6 +430,7 @@ private:
     void agccft8(double nfa,double nfb);*/
 
     void sync8var(double,double,double,double,double c[4][512],int&,int,int,int,bool,int,int,double,double);
+    bool extract_calls(QString msgd,QString &c1,QString &c2,int &ispc1,int &ispc2,int &ispc3);
 
     double complex csyncsd[19][32];//(0:18,32)
     double complex csyncsdcq[58][32];//(0:57,32)
@@ -441,21 +444,23 @@ private:
                    bool lastsync,int iqso,bool lcq,bool lcallsstd,bool lcqcand,int);
 
     void syncdist(double *,int *,int);
+    void set_itonedem_s8(int *itonedem,bool *lmatched,double s8_1_[79][8]);
     void ft8sd1var(double s8_[79][8],int *itone,QString msgd,QString &msg37,bool &lft8sd,bool lcq);
     void ft8mf1var(double s8_[79][8],int *itone,QString msgd,QString &msg37,bool &lft8sd);
     int idtone25[25][58];//(25,58)
     void ft8mfcqvar(double s8_[79][8],int *itone,QString msgd,QString &msg37,bool &lft8sd);
     void ft8svar(double s8_[79][8],double srr,int *itone,QString &msg37,bool &lft8s,int nft8rxfsens,bool stophint);
-
+	
     //double napwid8;
     bool lapmyc;
     //int nqsoend[3];
     void ft8sdvar(double s8_[79][8],double srr,int *itone,QString msgd,QString &msg37,bool &lft8sd,bool lcq);
     void subtractft8var(int *itone,double f0,double dt);
+    
+    uint8_t isFalseDecodeVar(QString msg,int xsnr,double qual,int nharderror);   
     int nindex;
     QString msgincall[MAXINC_PerDec+5];//(174)
     double xdtincall[MAXINC_PerDec+5];//(174)
-    //bool first_ft8b_2var;
     void ft8bvar(bool &newdat1,int nQSOProgress,double nfqso,double nftx,bool lsubtract,
                  bool nagainfil,double &f1,double &xdt,int &nbadcrc,
                  QString &msg37,double &xsnr,bool stophint,bool &lFreeText,int ipass,bool lft8subpass,
@@ -467,7 +472,8 @@ private:
     int nmsgloc;
     xcopy_struct eventmp[MAXStatOEt+5];
     xcopy_struct oddtmp[MAXStatOEt+5];
-    void ft8_SetStart_ev_od_var(bool);
+    uint8_t band8var;
+    void ft8_SetStart_ev_od_var(bool,uint8_t);
     void ft8_Write_evt_odt_var(QString,int,bool,double,double,bool,bool,bool);
     void ft8_decodevar(double *,int,double,double,double,bool &,double,double,bool,bool,bool);
 
@@ -486,6 +492,7 @@ public:
     void SetStMultiAnswerMod(bool f);
     void SetStDecoderDeep(int d);
     void SetStApDecode(bool f);// only in mshv
+    void SetBandChangedStaticAll(uint8_t);
     void SetStQSOProgress(int i);
     void SetStDecode(QString time,int mousebutton,bool);
     void SetStWords(QString,QString,int,int,QString);
@@ -508,6 +515,7 @@ private:
     double DEC_SAMPLE_RATE;
     double twopi;
     double pi;
+    uint8_t band4;
 
     //bool f_new_p;
     //void dshift1(double *a,int cou_a,int ish);//???
@@ -594,6 +602,7 @@ public:
     void SetStMultiAnswerMod(bool f);
     void SetStDecoderDeep(int d);
     void SetStApDecode(bool f);// only in mshv
+    void SetBandChangedStaticAll(uint8_t);
     void SetStQSOProgress(int i);
     void SetStDecode(QString time,int mousebutton,bool);
     void SetStWords(QString,QString,int,int,QString);
@@ -616,6 +625,7 @@ private:
     double DEC_SAMPLE_RATE;
     double twopi;
     double pi;
+    uint8_t band2;
 
     //bool f_new_p;
     //void dshift1(double *a,int cou_a,int ish);//???
@@ -705,9 +715,9 @@ private:
 };
 
 
-#include <QObject>
-#include <QStringList>
-#include <QElapsedTimer>
+//#include <QObject>
+//#include <QStringList>
+//#include <QElapsedTimer>
 #include <math.h>	//los
 #include <unistd.h> //usleep x86_64 pthread.h
 /*
@@ -734,6 +744,7 @@ public:
     DecoderMs(QString);
     ~DecoderMs();
 
+	void setBand(int);
     void setMode(int);
     //void ResetCalsHashFileOpen(); //msk40 za po natatak ako ima oplakwane 1.31
     void SetCalsHashFileOpen(QString);

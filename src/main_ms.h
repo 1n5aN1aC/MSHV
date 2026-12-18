@@ -6,19 +6,17 @@
 #define MAIN_MS_H
 
 #include "config.h"
-
+ 
 #include <QWidget>
 #include "DisplayMs/display_ms.h"
 #include "DisplayMs/HvCustomPalW/custompalw.h"
 #include "HvStylePlastique/hvstyleplastique.h"
 #include "HvStylePlastique/hvfontdialog.h"
-#include "HvMsCore/mscore.h"
 #include "SettingsMs/settings_ms.h"
 #include "HvSMeter/hvsmeter_h.h"
 #include "HvMsPlayer/msplayerhv.h"
 #include "HvTxW/hvtxw.h"
 #include "HvDecodeList/decodelist.h"
-#include "HvDecoderMs/decoderms.h"
 #include "HvRigControl/hvrigcontrol.h"
 #include "LabWidget/labw.h"
 #include "HvSlider_V_Identif/hvslider_v_identif.h"
@@ -47,6 +45,8 @@ typedef void (WINAPI *PGNSI)(LPSYSTEM_INFO);
 void _ReadSSAndSet_();
 
 #include "config_str_sk.h" 
+#include "HvDecoderMs/decoderms.h"
+#include "HvMsCore/mscore.h"
 class Main_Ms : public QWidget
 {
     Q_OBJECT
@@ -59,6 +59,9 @@ public:
 //signals:
         
 private slots:
+    // Native Flex VITA-49: live forward power / SWR straight off the radio.
+    void UpdateFlexMeter(bool,bool,double,double);
+    
 	void SetTxFreq(double);//2.16
 	void SetStaticTxFrq(bool,int);//2.16
     void SetMacros(int,QString);//2.32
@@ -257,6 +260,9 @@ private:
     QPushButton *pb_clear_avgQ65;
     bool f_tune;
     QLabel *l_tx_text;
+    
+    QLabel *l_flex_meter;        // Flex fwd power / SWR; hidden unless active
+    QPushButton *pb_flex_panel;  // opens the Flex control/monitor panel
 
     bool auto_decode_all[COUNT_MODE];
     QCheckBox *cb_auto_decode_all;
@@ -401,7 +407,8 @@ protected:
     bool f_is_period_rx_tx;
     int screenWidth;
     int screenHeight;
-    QDesktopWidget *desktopw;
+	QScreen *deskscreen;
+    //QDesktopWidget *desktopw;
     //QSize DesktopAllSize;
 
     void keyPressEvent(QKeyEvent*);

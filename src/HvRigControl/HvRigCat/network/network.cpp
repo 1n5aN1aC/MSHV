@@ -8,12 +8,15 @@ Copyright (c) 2017 Expert Electronics
 Distributed under the MIT software license, see the accompanying
 file COPYING or http://www.opensource.org/licenses/mit-license.php.
 TCI Client modified by Hrisimir Hristov, LZ2HV 2021
+MSHV Native FlexRadio VITA-49 audio and control backend, Copyright (C) 2026 Manoj Ramawarrier, VU2CPL
 */
 #define _NETWORK_RIGS_
 #include "network_def.h"
 #include "network.h"
-#include <unistd.h>
+
+#include <unistd.h> 
 #include <QLocale>
+#include <QCoreApplication>
 
 //SdrApplication.exe --serial=EED05101000001
 //SdrApplication.exe --serial=EED05231500040
@@ -91,11 +94,11 @@ void HvWebSocket::ReadCommand()
         QString s = wcommands[pos_read]; //uint8_t t_pos_read = pos_read;
         pos_read++;
         if (pos_read>BCMAX-1) pos_read = 0;
-        if (s.count()<1) continue;//2.76.2
+        if (s.size()<1) continue;//2.76.2
         QChar c = s.at(0);
         /*if (c=='0')
         {
-        	QStringList l = s.mid(1,s.count()-1).split(" ");
+        	QStringList l = s.mid(1,s.size()-1).split(" ");
         	QUrl url; //QUrl t_url("ws://" + leAddress->text() + ":" + QString::number(sbPort->value()));
         	url.setUrl("ws://" + l.at(0));
         	url.setHost(l.at(0));
@@ -156,11 +159,15 @@ void _SetTciBuffReset_()
     rawtxbuff_pos = 0;
     diff_offs     = BUF_MAXOFFSET;//xeception no start
     _reset_sta_   = 0;
-    _flush_raw_   = 2;
-    //qDebug()<<"_SetTciBuffReset_==============="<<STREAM_C<<BUF_OFFSET<<BUF_MAXOFFSET<<BUF_MAX;
+    _flush_raw_   = 2; //qDebug()<<"_SetTciBuffReset_==============="<<STREAM_C<<BUF_OFFSET<<BUF_MAXOFFSET<<BUF_MAX;
 }
 bool _SetTxAudioTci_(int *raw)//, int size
 {
+    //----- vita49 ---------------------------------------------------
+    // Rawplayer feeds every network transport through this one entry point;
+    // hand the block to the Flex backend when that owns the output device.
+    if (_FlexVitaTxActive_()) return _SetTxAudioFlex_(raw);
+    //----- end vita49 ---------------------------------------------------
     exit_txaudio = 750;   //2.57 old=800x5000=4,5s old=900x4000=4,5s  max-wait-time ic53=3200 pG10=3900 ic57=3600 ic59=3700
     while (1)  //max-wait-time need to be > max buffer time
     {
@@ -247,8 +254,7 @@ void HvWebSocket::mBinaryMessageReceived(const QByteArray &ba)
         else if (pStream->sampleRate==12000) k_rx_resa = 0;
         int cr2 = (int)pStream->length*bit_s;
         if (cr2 > DSMAX) cr2 = DSMAX; //protection
-        int cmono = 0;
-        //qDebug()<<DSMAX<<"fmt="<<fmt<<"bits="<<bit_s<<"chan="<<chan<<"length="<<cr2;
+        int cmono = 0; //qDebug()<<DSMAX<<"fmt="<<fmt<<"bits="<<bit_s<<"chan="<<chan<<"length="<<cr2;
         for (int i = 0; i < cr2; i+=chan*bit_s)
         {
             if (fmt==3)
@@ -332,7 +338,7 @@ void HvWebSocket::mBinaryMessageReceived(const QByteArray &ba)
                     if (hh>hh0)
                     {
                     	hh0=hh;
-                    	qDebug()<<hh0;
+                    	printf("Tci MaxOut=%.1f\n",((float)hh0*100.0));///8388607.0);
                     }*/
                 }
                 else
@@ -346,11 +352,11 @@ void HvWebSocket::mBinaryMessageReceived(const QByteArray &ba)
                     if (bit_s>2) t_txStream->data[i+2] = ((z >> 16) & 0xff);
                     if (bit_s>3) t_txStream->data[i+3] = ((z >> 24) & 0xff);
                     /*static int hh0 = 0;
-                    int hh = rawtxbuff[rawtx_pos];
+                    int hh = z;//rawtxbuff[rawtx_pos];
                     if (hh>hh0)
                     {
                     	hh0=hh;
-                    	qDebug()<<hh0;
+                    	printf("Tci MaxOut=%d\n",hh0);//qDebug()<<hh0;
                     }*/
                     /*uint8_t a[4];
                     memcpy(a,&z,bit_s*sizeof(uint8_t));
@@ -374,7 +380,6 @@ void HvWebSocket::mBinaryMessageReceived(const QByteArray &ba)
         if (diff_offs > BUF_MAXOFFSET) diff_offs = BUF_MAXOFFSET;//protect
         if (diff_offs < 0) diff_offs = 0;//protect
         if (diff_offs > STREAM_C - 1) _flush_raw_ = 3;//if have place
-        //else qDebug()<<diff_offs;
         //qDebug()<<diff_offs<<_flush_raw_;
     }
 }
@@ -444,6 +449,12 @@ Network::Network(int ModelID,QWidget *parent)
     //tci
     //is_my_trx = false;
     tci_select = 0;
+    cretr_nt = -1;
+
+    //----- vita49 ---------------------------------------------------
+	VitaCreate();
+    //----- end vita49 ---------------------------------------------------
+
     tci_trx = "0";//RX1
     if (ModelID==4) tci_trx = "1";//rx2
     is_tci_trx = false;
@@ -507,7 +518,9 @@ Network::Network(int ModelID,QWidget *parent)
 }
 Network::~Network()
 {
-    //qDebug()<<"Delete"<<rigs_network[s_ModelID].name;
+    //----- vita49 ---------------------------------------------------
+	VitaDestroy();
+    //----- end vita49 ---------------------------------------------------
     if (socket)
     {
         if (socket->state() == QAbstractSocket::ConnectedState)
@@ -530,6 +543,9 @@ Network::~Network()
 void Network::SetOnOffCatCommand(bool f, int model_id, int fact_id)//tci
 {
     if (model_id!=s_ModelID || fact_id!=NETWORK_ID) return;
+    //----- vita49 ---------------------------------------------------
+    if (!f && fsdrs) VitaStop(true);//flex native vita-49: CAT off -> release the radio
+    //----- end vita49 ---------------------------------------------------
     if (!f && (s_ModelID==3 || s_ModelID==4))
     {
         SetTciStrtStopAudio(false);
@@ -540,8 +556,7 @@ void Network::SetOnOffCatCommand(bool f, int model_id, int fact_id)//tci
     {
         writeData("AI;",false,NULL);
         writeData("AI0;",false,NULL);
-    }
-    //else if (f && s_ModelID==5) writeData("\\start\n",false,NULL);//???
+    } //else if (f && s_ModelID==5) writeData("\\start\n",false,NULL);//???
 }
 void Network::SetTciStrtStopAudio(bool f)
 {
@@ -566,7 +581,7 @@ void Network::SetTciStrtStopAudio(bool f)
         writeData("audio_stop:"+tci_trx+";",false,NULL); //qDebug()<<"audio_stop";
     }
 }
-void Network::SetTciSelect(int i)//tci 0=non 1=rx 2=tx 3=rx,tx
+void Network::SetTciSelect(int i,int vr,bool vt)//tci 0=non 1=rx 2=tx 3=rx,tx
 {
     tci_select = i;
     if (s_ModelID==3 || s_ModelID==4)//2.76.1 tci
@@ -574,11 +589,13 @@ void Network::SetTciSelect(int i)//tci 0=non 1=rx 2=tx 3=rx,tx
         if (tci_select>0) SetTciStrtStopAudio(true);
         else SetTciStrtStopAudio(false);
     }
+    //----- vita49 ---------------------------------------------------
+	SetVitaSelect(vr,vt);
+    //----- end vita49 ---------------------------------------------------
 }
 void Network::connectToHost()
 {
     if (s_ModelID!=n_ModelID) return;//protection 2.57 //qDebug()<<"111"<<s_ModelID<<n_ModelID;
-
     if (s_ModelID==3 || s_ModelID==4)//tci
     {
         if (is_wsocket)
@@ -606,15 +623,31 @@ void Network::connectToHost()
             url.setUrl("ws://" + s_nethost);
             url.setHost(s_nethost);
             url.setPort(s_netport.toInt());
+#if defined _MACOS_
+            // Mac fix: skip the moveToThread/mThread dance entirely. The
+            // upstream worker-thread setup raced on Mac — connected() was
+            // firing into a worker that didn't yet have a running event
+            // loop, so connected_s() never fired and the TCI init never
+            // armed. WebSocket I/O is async on Qt's main event loop;
+            // running it there is fine and matches what wsjt-x and most
+            // other Qt-based digital mode apps do.
+            fprintf(stderr, "[MSHV TCI] connecting to ws://%s:%d (main thread)\n",
+                    qPrintable(s_nethost), s_netport.toInt());
+            wsocket->open(url);
+#else            
             wsocket->open(url); //qDebug()<<tci_19<<s_nethost;
             wsocket->moveToThread(&mThread);
             mThread.start();
+#endif            
         }   //else wsocket->SetCommand("0"+s_nethost+" "+s_netport); // without delete on disconnect ???
     }
     else
     {
         if (socket->state() == QAbstractSocket::ConnectedState)
         {
+            //----- vita49 ---------------------------------------------------
+            VitaStop(true);//flex native vita-49: release the radio while we can still tell it
+            //----- end vita49 ---------------------------------------------------
             socket->disconnectFromHost(); //qDebug()<<"Cnect to Disconect=";
             //socket->waitForDisconnected(300);
             return;
@@ -622,6 +655,9 @@ void Network::connectToHost()
         int p1 = s_netport.toInt();
         socket->connectToHost(s_nethost, p1);
         socket->waitForConnected(350);//importent for TCP hv
+    	//----- vita49 ---------------------------------------------------
+    	UpdateFlexVita();//flex native vita-49: no-op until the CAT init completes
+    	//----- end vita49 ---------------------------------------------------        
     }
 }
 void Network::ConnectNet(QString all)
@@ -636,10 +672,13 @@ void Network::ConnectNet(QString all)
     s_tcitxbuff = l.at(6);
     connectToHost(); //qDebug()<<l.at(0)<<l.at(1)<<l.at(2)<<l.at(3)<<l.at(4)<<l.at(5);
 }
-int cinit_id_nt = -1;
-int cretr_nt = -1;
+int cinit_id_nt = -1; //int cretr_nt = -1;//2.76.7 move up
 void Network::connected_s()
 {
+#if defined _MACOS_
+    fprintf(stderr, "[MSHV TCI] connected_s fired (WebSocket connected to %s:%s)\n",
+            qPrintable(s_nethost), qPrintable(s_netport));
+#endif
     emit EmitNetConnInfo("<font color='red'>"+tr("Connecting to")+" "+s_nethost+" "+tr("Port")+" "+s_netport+"</font>",true,false);
     cretr_nt = -1;
     cinit_id_nt = -1;
@@ -654,13 +693,30 @@ void Network::connected_s()
 }
 void Network::disconnected_s()
 {
+#if defined _MACOS_
+    fprintf(stderr, "[MSHV TCI] disconnected_s fired\n");
+#endif	
+	//----- vita49 ---------------------------------------------------
+	VitaDisconnect();
+	//----- end vita49 -----------------------------------------------	
     emit EmitNetConnInfo("<font color='red'>"+tr("Disconnected")+"</font>",false,false);
     if (is_wsocket)//  && wsocket
     {
         mThread.exit();
+#if defined _MACOS_
+        // wsocket lives on the main thread on Mac (we skip moveToThread to
+        // avoid the connected_s race), so a synchronous `delete wsocket`
+        // can run while the WebSocket still has pending queued events
+        // referencing it — crash. deleteLater drains the event queue first.
+        is_wsocket = false;
+        QWebSocket *dying = wsocket;
+        wsocket = NULL;
+        dying->deleteLater();
+#else        
         usleep(22000);//2.76.2 old=usleep(4000);
         delete wsocket; //wsocket->deleteLater();
         is_wsocket = false;
+#endif
     } //qDebug()<<"----------------------------------disconnected_s";
 }
 /*#include <iostream>
@@ -679,7 +735,6 @@ QString command_nt[CMD_C_NT] = {"get radios","get radio","get vfo-count","get bu
 //flrig
 #define MAXXMLLEN 8192
 bool isGetRadio = false;
-#include <QCoreApplication>
 #include "../../../config.h"
 char *Network::FLRig_xml_build(char *cmd, char *value, char *xmlbuf,int xmllen)
 {
@@ -803,6 +858,11 @@ bool Network::writeData(QString str,bool id,char *cmdFLRig)
             else if (fsdrs)//FlexRadio SmartSDR Slice A-H TCP
             {
                 if (seqnum > 999999) seqnum = 0;
+/*                
+#if defined DEBUG_FLEX_TRACE                 
+				fprintf(stderr, "[MSHV Flex] >> C%d|%s\n", seqnum, qPrintable(str));//every CAT command too  
+#endif	
+*/			              
                 QString str0 = "C"+QString("%1").arg(seqnum)+"|"+str+QChar(0x0a);
                 char *cmd = qstrdup(qPrintable(str0));
                 socket->write(cmd,strlen(cmd));
@@ -885,7 +945,17 @@ void Network::initAll()
     else if (s_ModelID==3 || s_ModelID==4)//tci
     {
         cretr_nt++;
-        if (cretr_nt>4)
+#if defined _MACOS_
+        // AetherSDR's TCI server on Mac frequently takes longer than the
+        // upstream 5-retry / 2.5 s budget to respond to the initial
+        // `vfo:0,0;` query — especially on a fresh MSHV launch while the
+        // SDR is still cleaning up the previous session. 20 retries × 500 ms
+        // = 10 s makes the auto-connect reliable without user action.
+        const int tci_max_retry = 20;
+#else
+        const int tci_max_retry = 4;
+#endif
+        if (cretr_nt > tci_max_retry)        
         {
             timer_init->stop();
             cretr_nt = -1;
@@ -928,7 +998,7 @@ void Network::initAll()
     else if (fsdrs)//FlexRadio SmartSDR Slice A-H TCP
     {
         cretr_nt++;
-        if (cretr_nt>4)
+        if (cretr_nt>4) 
         {
             timer_init->stop();
             cretr_nt = -1;
@@ -936,7 +1006,8 @@ void Network::initAll()
             return;
         }
         isGetRadio = true;
-        writeData("info",false,NULL);//writeData("sub slice "+slicenum,false,NULL);C16|info
+        writeData("info",false,NULL);//writeData("sub slice "+slicenum,false,NULL);C16|info qDebug()<<"cretr_nt="<<cretr_nt; 
+        if (cretr_nt == -2) return;//init completed inside writeData() (it can re-enter readNet): "Connecting" would stop polling and VitaStop() the start      
         emit EmitNetConnInfo("<font color='red'>"+tr("Connecting to")+" "+s_nethost+" "+tr("Port")+" "+s_netport+"  "+tr("Try")+": "+QString("%1").arg(cretr_nt)+"</font>",true,false);
     }
 }
@@ -1020,7 +1091,7 @@ void Network::wTextMessageReceived(const QString &s0)//tci
         ls0 = s.toLower().split(";",QString::SkipEmptyParts);
     #endif
     */
-    for (int i = 0; i < ls0.count(); ++i)
+    for (int i = 0; i < ls0.size(); ++i)
     {
         QString cmdd = ls0.at(i);
         QStringList ls1;
@@ -1031,8 +1102,7 @@ void Network::wTextMessageReceived(const QString &s0)//tci
 #else
         ls1 = cmdd.split(":",QString::SkipEmptyParts);
 #endif
-        ls1 <<""<<"";
-		//qDebug()<<"MSHV Receive <-"<<ls1;
+        ls1 <<""<<""; //qDebug()<<"MSHV Receive <-"<<ls1;
         if (!isMyTCICommand(ls1.at(0))) continue;//2.64
         //if (ls1.at(0)=="if" || ls1.at(0)=="dds") continue; //2.64 HPSDR not needed return from vfo: get set command
         //if (ls1.at(0)=="tx_power" || ls1.at(0)=="tx_swr") continue; //2.64
@@ -1044,8 +1114,26 @@ void Network::wTextMessageReceived(const QString &s0)//tci
         	wdevice.replace("TRANSCEIVER","Transceiver");
         }*/
         if (ls1.at(0)=="start") tci_start_stop_state = true;
-        if (ls1.at(0)=="stop")  tci_start_stop_state = false;
-
+        if (ls1.at(0)=="stop")  tci_start_stop_state = false;        
+        /*if (ls1.at(0)=="start" || ls1.at(0)=="stop")
+        {
+            bool prev = tci_start_stop_state;
+            tci_start_stop_state = (ls1.at(0)=="start");
+            // Refresh the "SDR ON/OFF" indicator once init has finished.
+            // Upstream only paints it during the init-complete branch, so
+            // a "start;" that arrives in response to MSHV's audio_start
+            // (the normal first-connect path) was leaving the indicator
+            // stuck on red OFF until the user manually disconnected and
+            // reconnected.
+            if (prev != tci_start_stop_state && cretr_nt == -2 && wdevice != "NONE")
+            {
+                QString sss = tci_start_stop_state
+                              ? QString("SDR ON")
+                              : QString("SDR <font color='red'>OFF</font>");
+                emit EmitNetConnInfo("<font color='#00b300'>"+tr("Connected to")+" "+s_nethost+" "+tr("Port")+
+                                     " "+s_netport+" - "+lsV012[0]+"."+lsV012[1]+"."+lsV012[2]+", "+wdevice+", "+sss+" -</font>",true,true);
+            }
+        }*/
 #if QT_VERSION >= QT_VERSION_CHECK(5, 15, 0)
         ls2 = ls1[1].split(",",Qt::SkipEmptyParts);
 #else
@@ -1084,8 +1172,19 @@ void Network::wTextMessageReceived(const QString &s0)//tci
         //qDebug()<<"MSHV Receive <-"<<ls1.at(0)<<ls2.at(0)<<ls2.at(1)<<ls2.at(2);
         if (ls2.at(0)!=tci_trx) continue; //2.64
         //qDebug()<<"MSHV Receive <-"<<ls1.at(0)<<ls2.at(0)<<ls2.at(1)<<ls2.at(2);
+#if defined _MACOS_
+        // AetherSDR (FlexRadio TCI bridge on Mac) sends "vfo:trx,0,FREQ;"
+        // proactively right after WebSocket connect — before initAll's first
+        // query fires. Upstream's check at the next line gates init-complete
+        // on isGetRadio (set only by initAll), so the proactive notification
+        // is missed and our subsequent vfo:0,0; queries hit AetherSDR's
+        // pub/sub model with no response → 5/20-retry timeout. Hand the
+        // proactive notification to the upstream init-complete path by
+        // raising isGetRadio here.
+        if (!isGetRadio && cretr_nt != -2 && ls1.at(0) == "vfo" && ls2.at(1) == "0") isGetRadio = true;
+#endif        
         if (isGetRadio)
-        {            
+        {
             isGetRadio = false; //qDebug()<<"First Start---------------------------------------------";
             if (ls1.at(0)=="vfo" && ls2.at(1)=="0")//2.64 && ls2.at(0)==tci_trx
             {
@@ -1197,7 +1296,7 @@ void Network::readNet()
 
         if (s_CmdID == GET_FREQ && cinit_id_nt==-1)
         {
-            if (str.count()>1)//2.76.2
+            if (str.size()>1)//2.76.2
             {
                 if (str.at(0).isDigit() && str.at(1).isDigit())//protect freq
                 {
@@ -1211,7 +1310,7 @@ void Network::readNet()
             if (str.at(0)=='M')//protect mode "Mode" "Main Mode" "Main A"
             {
                 QStringList lstr = str.split(":");//printf("MODE =%s\n",qPrintable(str));
-                if (lstr.count()>1)
+                if (lstr.size()>1)
                 {
                     QString smode = GetModeStr(lstr.at(1));
                     emit EmitReadedInfo(GET_MODE,smode);
@@ -1232,7 +1331,7 @@ void Network::readNet()
 #else
             ltmp << str.trimmed().split (',', QString::SkipEmptyParts);
 #endif
-            for (int i = 0; i<ltmp.count(); ++i)
+            for (int i = 0; i<ltmp.size(); ++i)
             {
                 QString stmp = ltmp.at(i);
 #if QT_VERSION >= QT_VERSION_CHECK(5, 15, 0)//2.56
@@ -1240,13 +1339,13 @@ void Network::readNet()
 #else
                 QStringList isrig = stmp.trimmed().split(':', QString::SkipEmptyParts);
 #endif
-                if (isrig.count()==2)
+                if (isrig.size()==2)
                 {
                     rigs_ids_nt.append(isrig.at(0));
                     rigs_nam_nt.append(isrig.at(1));
                 }
             }
-            if (rigs_ids_nt.count()<1) return;
+            if (rigs_ids_nt.size()<1) return;
             //qDebug()<<"radios="<<rigs_ids_nt<<rigs_nam_nt;
             cretr_nt = -1;
             cinit_id_nt++;
@@ -1255,7 +1354,7 @@ void Network::readNet()
         {
             cur_rig_name_nt = "No Radio";
             cur_rig_id_nt = 0;
-            for (int i = 0; i<rigs_nam_nt.count(); ++i)
+            for (int i = 0; i<rigs_nam_nt.size(); ++i)
             {
                 if (str==rigs_nam_nt.at(i))
                 {
@@ -1285,7 +1384,7 @@ void Network::readNet()
 #else
             QStringList tbut = str.trimmed().split(',', QString::SkipEmptyParts).replaceInStrings(" ", "~");
 #endif
-            for (int i = 0; i<tbut.count(); ++i)//TX|TX~main|TX~-~A|TX~A
+            for (int i = 0; i<tbut.size(); ++i)//TX|TX~main|TX~-~A|TX~A
             {
                 QString tstt = tbut.at(i);
                 if (tstt=="TX") rig_but_ptt_nt[0]=tstt;
@@ -1308,7 +1407,7 @@ void Network::readNet()
 #else
             QStringList tbut = str.trimmed ().split (',', QString::SkipEmptyParts);
 #endif
-            for (int i = 0; i<tbut.count(); ++i)//Main Mode|Mode|Mode A
+            for (int i = 0; i<tbut.size(); ++i)//Main Mode|Mode|Mode A
             {
                 QString tstt = tbut.at(i);
                 if (tstt=="Main Mode") rig_mode_str_nt[0]=tstt;
@@ -1431,7 +1530,7 @@ void Network::readNet()
             isGetRadio = false; //bool ok01 = false;
             if (cretr_nt == 0 || cretr_nt == 1)
             {
-                for (int i = 0; i < ls.count(); ++i)//2.76.1
+                for (int i = 0; i < ls.size(); ++i)//2.76.1
                 {
                     if (ls.at(i).startsWith("Rig="))
                     {
@@ -1447,9 +1546,9 @@ void Network::readNet()
             }
             else//if (!ok01)
             {
-                if (sba.count()>1)
+                if (sba.size()>1)
                 {
-                    QChar dd = sba.at(sba.count()-2);
+                    QChar dd = sba.at(sba.size()-2);
                     if (dd.isDigit())//"CHKVFO 0\n" or "CHKVFO 1\n"
                     {
                         timer_init->stop(); //qDebug()<<cretr_nt<<"2-CONNECT"<<sba;
@@ -1476,8 +1575,8 @@ void Network::readNet()
     {
         QString sba = QString(ba.data()); //qDebug()<<"----------> "<<sba;
         if (sba.isEmpty ()) return;
-        if (sba.count()<3) return;
-        if (sba.at(sba.count()-1)!=';') return;//if (!sba.endsWith(';')) return;
+        if (sba.size()<3) return;
+        if (sba.at(sba.size()-1)!=';') return;//if (!sba.endsWith(';')) return;
         sba.remove(";");
         if (isGetRadio)
         {
@@ -1491,7 +1590,7 @@ void Network::readNet()
             //ID908 	 PowerSDR Flex-6400
             //ID909 	 PowerSDR Flex-6600
             isGetRadio = false;
-            if (sba.mid(0,2) == "ID" && sba.count()<6)//ID904
+            if (sba.mid(0,2) == "ID" && sba.size()<6)//ID904
             {
                 timer_init->stop();
                 cretr_nt = -2;
@@ -1510,7 +1609,7 @@ void Network::readNet()
                 if (idn.startsWith("Flex-")) emit EmitFullRigInfo("FlexRadio "+idn);
             }
         }
-        else if ((s_CmdID==GET_FREQ || s_CmdID==GET_MODE) && sba.count()>36 && sba.mid(0,2) == "IF")
+        else if ((s_CmdID==GET_FREQ || s_CmdID==GET_MODE) && sba.size()>36 && sba.mid(0,2) == "IF")
         {
             QByteArray tfreq;
             QString sba0 = sba.mid(2,11);
@@ -1521,7 +1620,7 @@ void Network::readNet()
             emit EmitReadedInfo(GET_MODE,smode);
             s_CmdID = -1;
         }
-        else if (s_CmdID == GET_FREQ && sba.count()>12 && sba.mid(0,2) == "FA")
+        else if (s_CmdID == GET_FREQ && sba.size()>12 && sba.mid(0,2) == "FA")
         {
             QByteArray tfreq;
             QString sba0 = sba.mid(2,11);
@@ -1541,7 +1640,10 @@ void Network::readNet()
     {
         QString sba = QString(ba.data()); //qDebug()<<"IN-> "<<sba;
         if (sba.isEmpty ()) return;//if (seqnum > 999999) seqnum = 0; R999999|0. = count=10
-        //if (sba.count()<10) return;//???
+        //if (sba.size()<10) return;//???
+        //----- vita49 ---------------------------------------------------
+		VitaReadNet(ba,sba);// <- correction sba
+        //----- end vita49 ---------------------------------------------------
         sba.replace('\r',' ');
         sba.replace('\n',' ');
         /*if (wdevice == "NONE")
@@ -1566,7 +1668,7 @@ void Network::readNet()
             /* Test
             R16|0|model="FLEX-6700",chassis_serial="K00000000",mbtrx_pcb="PC-0062",mbtrx_pcbrev="E"
             S67319A86|slice 0 in_use=1 sample_rate=24000 RF_frequency=10.137000 client_handle=0x76AF7C73 index_letter=A rxant=ANT2 mode=DIGU wide=0
-            R16|0|model="FLEX-6700",S67319A86|slice 0 in_use=1 sample_rate=24000 RF_frequency=10.137000 mode=DIGU client_handle=0x76AF7C73
+            R16|0|model="FLEX-6700",S67319A86|slice 0 in_use=1 sample_rate=24000 RF_frequency=10.137000 mode=DIGU client_handle=0x76AF7C73 rxant=ANT2 txant=XVTA
             */
             sba.replace(',',' ');
             isGetRadio = false;
@@ -1575,6 +1677,9 @@ void Network::readNet()
             {
                 timer_init->stop();
                 cretr_nt = -2;
+                //----- vita49 ---------------------------------------------------
+				VitaStartTimer();
+                //----- end vita49 ---------------------------------------------------
                 QString mod0 = "Flex-XXXX";
                 int id1 = sba.indexOf(' ',id0);
                 id0 = id0+6;
@@ -1714,11 +1819,11 @@ void Network::set_ptt(ptt_t ptt)
             if (!is_tci_trx)
             {
                 if (tci_trx=="1") QTimer::singleShot(100,this,SLOT(SetTciTxOnRX2()));//protection
-                else 
+                else
                 {
-                	writeData("trx:"+tci_trx+",true"+tci_trx150+";",false,NULL);
-                	//if (tci_drive<=0) writeData("drive:"+tci_trx+",25;",false,NULL);//2.76.6
-               	}	                
+                    writeData("trx:"+tci_trx+",true"+tci_trx150+";",false,NULL);
+                    //if (tci_drive<=0) writeData("drive:"+tci_trx+",25;",false,NULL);//2.76.6
+                }
             }
             //is_my_trx = true;
         }
@@ -1750,17 +1855,29 @@ void Network::set_ptt(ptt_t ptt)
     else if (fsdrs)//FlexRadio SmartSDR Slice A-H
     {
         QString ptt_cmd = "0";//"dax audio set %d tx=1"  "slice set %d tx=1" "xmit %d"
-        int iddax = slicenum.toInt()+1;
+        //----- vita49 ---------------------------------------------------
+        //flex native vita-49: the DAX channel is independent of the slice
+        //number (channel 3 can be fed by slice A).  While the audio backend is
+        //up, key the channel it actually created; slice+1 is only the default.
+        int iddax = vita_tx_active ? vita_ch : slicenum.toInt()+1;
+        //----- end vita49 ---------------------------------------------------
+        //old= int iddax = slicenum.toInt()+1;//2.76.6
         if (ptt==RIG_PTT_ON)
         {
             fsdrs_poll = true;
             get_freq();
             ptt_cmd = "1";
+            //----- vita49 ---------------------------------------------------
+			VitaSetPTTON();
+            //----- end vita49 ---------------------------------------------------
             writeData("dax audio set "+QString("%1").arg(iddax)+" tx=1",false,NULL);
         }
         else ptt_cmd = "0";
         writeData("slice set "+slicenum+" tx=1",false,NULL);
         writeData("xmit "+ptt_cmd,false,NULL);
+        //----- vita49 ---------------------------------------------------
+		if (ptt!=RIG_PTT_ON) VitaSetPTTOFF();
+        //----- end vita49 ---------------------------------------------------
     }
 }
 void Network::set_freq(unsigned long long freq)
@@ -1781,8 +1898,8 @@ void Network::set_freq(unsigned long long freq)
         //freq = freq/1000;
         //QString s = QString("%1").arg(freq);
         QString s = QString {"%L1"}.arg (freq/1e3+1e-4,10,'f',3);
-        s = ("<xcvrfreq:"+QString("%1").arg(s.count())+">"+s);
-        s = ("<command:10>CmdSetFreq<parameters:"+QString("%1").arg(s.count())+">"+s);
+        s = ("<xcvrfreq:"+QString("%1").arg(s.size())+">"+s);
+        s = ("<command:10>CmdSetFreq<parameters:"+QString("%1").arg(s.size())+">"+s);
         writeData(s,false,NULL); //qDebug()<<s;
     }
     else if (s_ModelID==3 || s_ModelID==4)//tci
@@ -1807,6 +1924,9 @@ void Network::set_freq(unsigned long long freq)
         double freqd = ((double)freq / 1000000.0);//"slice tune %d %.6f autopan=1"
         writeData("slice tune "+slicenum+" "+QString("%1").arg(freqd,0,'f',6)+" autopan=1",false,NULL);
         fsdrs_poll = true;
+        //----- vita49 ---------------------------------------------------
+        SetVitaLastFreq(freq);//flex native vita-49: so a slice we CREATE starts here
+        //----- end vita49 ---------------------------------------------------
     }
 }
 void Network::set_mode(QString str)
@@ -1835,8 +1955,8 @@ void Network::set_mode(QString str)
         QString s = "USB";//<command:10>CmdSetMode<parameters:7><1:2>CW
         if (str=="LSB") s = "LSB";
         if (str=="DIGU") s = "DATA-U";
-        s = ("<1:"+QString("%1").arg(s.count())+">"+s);
-        s = ("<command:10>CmdSetMode<parameters:"+QString("%1").arg(s.count())+">"+s);
+        s = ("<1:"+QString("%1").arg(s.size())+">"+s);
+        s = ("<command:10>CmdSetMode<parameters:"+QString("%1").arg(s.size())+">"+s);
         writeData(s,false,NULL); //qDebug()<<s;
     }
     else if (s_ModelID==3 || s_ModelID==4)//tci

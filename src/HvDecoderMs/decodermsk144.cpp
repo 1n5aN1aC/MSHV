@@ -34,6 +34,7 @@ void DecoderMs::SetMyGridMsk144ContM(QString s,bool c_msg) //for " R " in msg 1.
     msk144_ft8_cont_msg = c_msg;
 }
 */
+#define I _Complex_I //2.76.8 QT6 problem
 void DecoderMs::first_msk144()
 {
     if (f_first_msk144)
@@ -582,7 +583,7 @@ void DecoderMs::SetDecodetTextMsk2DL(QStringList list)//2.46
     tstr.remove("<");
     tstr.remove(">");
     QStringList tlist = tstr.split(" ");
-    for (int x = 0; x<tlist.count(); ++x)
+    for (int x = 0; x<tlist.size(); ++x)
     {
         if (tlist.at(x)==s_MyBaseCall || tlist.at(x)==s_MyCall)
         {
@@ -663,9 +664,8 @@ void DecoderMs::detectmsk144(double complex *cbig,int n,double s_istart,int &nme
     int istp_real = 0;
     int nstepsize = 216;
     int nstep=(n-NPTS)/nstepsize; //nstep=(n-NPTS)/216  ! 72ms/4=18ms steps//qDebug()<<"nstep="<<nstep;
-    for (int i = 0; i<MAXSTEPS; i++)
-        detfer[i]=-999.99;
-
+    for (int i = 0; i<MAXSTEPS; i++) detfer[i]=-999.99;
+	indices[0]=0;
     for (int istp = 0; istp<nstep; ++istp)//1.68 ++istp ima efect 100ms
     {//do istp=1,nstep
         double ferr = 0.0;
@@ -2309,10 +2309,8 @@ QString DecoderMs::str_round_20ms(double v)
 }
 bool f_only_one_color_rtd_msk = true;
 void DecoderMs::msk_144_40_rtd(double *dat,int,double s_istart,bool rpt_db_msk)
-{
-    //qDebug()<<"msk_144_40_rtd"<<ccc<<s_istart;
-    if (ss_msk144ms != rpt_db_msk)
-        f_first_msk144 = false;
+{     
+    if (ss_msk144ms != rpt_db_msk) f_first_msk144 = false;
     ss_msk144ms = rpt_db_msk;
 
     double rms;
@@ -2765,8 +2763,7 @@ void DecoderMs::print_rtd_decode_text(QString msgreceived,QString &s_msg_,int ns
 
 void DecoderMs::msk_144_40_decode(double *dat,int npts_in,double s_istart,bool rpt_db_msk)
 {
-    if (ss_msk144ms != rpt_db_msk)
-        f_first_msk144 = false;
+    if (ss_msk144ms != rpt_db_msk) f_first_msk144 = false;
     ss_msk144ms = rpt_db_msk;
 
     int NMAX = 30*DEC_SAMPLE_RATE;

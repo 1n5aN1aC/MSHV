@@ -3,25 +3,19 @@
  * May be used under the terms of the GNU General Public License (GPL)
  */
 
-#include "mscore.h"
+#include <QDateTime>
+//#include <QtGui>
+#include "mscore.h" 
 #include <algorithm> // zaradi max(
 //#include <unistd.h>
-
 using namespace std; // zaradi max(
-
 //static const double IN_SAMPLE_RATE =11025.0;//no inposible hv rawfilter need to be off
 //static const double IN_SAMPLE_RATE =22050.0;
 static const double IN_SAMPLE_RATE_44100 =44100.0;
 static const double IN_SAMPLE_RATE_48000 =48000.0;
-
 //#define FFT_SAMPLE_RATE 11025
 static const double ORG_SAMPLE_RATE_11025 = 11025.0;
 static const double ORG_SAMPLE_RATE_12000 = 12000.0;
-
-#include <QDateTime>
-
-//#include <QtGui>
-
 MsCore::MsCore()
 {
     //facalcvd = 1.0;
@@ -44,7 +38,12 @@ MsCore::MsCore()
     s_freq_beg = 100; //2.76.1 3000hz bw
     s_freq_end = 3300;//2.76.1 3000hz bw
     f_disp_v_h = false;
+#if QT_VERSION >= QT_VERSION_CHECK(5, 8, 0)
+    last_reset_sc_in = QDateTime::currentDateTimeUtc().toSecsSinceEpoch();
+#else
     last_reset_sc_in = QDateTime::currentDateTimeUtc().toTime_t();
+#endif    
+	//qDebug()<<last_reset_sc_in;
     s_in_level = 1.0;
     //period_time_sec = (int)STATIC_FFTW_PERIOD_TIME;
     //save_rms_points = 2;//vnimanie triabva da e pomalko ot ->RMS_BUF_SIZE w MsCore.h
@@ -112,7 +111,7 @@ MsCore::MsCore()
    	}
 #endif
 #if defined _LINUX_
-    rad_open_sound();
+    p_read_snd = rad_open_sound();
 #endif
 
     QTimer *timer_ref_ = new QTimer();
@@ -202,11 +201,15 @@ void MsCore::SetStr_Sto(bool flag)
         }
     }
 #endif
+#if defined _LINUX_
+	if (!ftci && is_pulse_a_in) 
+	{
+		 if (sta_sto_flag) p_read_snd = rad_open_sound();	
+		 else rad_close_sound();//close_sound() 
+	}
+#endif	
     g_read_snd = p_read_snd;  
-    if (sta_sto_flag)  // if app long time in stop fast reset sound card
-    {
-        FastResetSoundCardIn();
-    }
+    if (sta_sto_flag) FastResetSoundCardIn();// if app long time in stop fast reset sound card
 }
 void MsCore::SetMode(int mod_iden)
 {
@@ -374,8 +377,11 @@ void MsCore::FastResetSoundCardIn()
 void MsCore::FastResetSoundCardIn_p()// for pure sound cards
 {
     //1min=60, 2min=120, 15min=900 ,30min=1800, 1h=3600, 1:30h=5400, 2h=7200
+#if QT_VERSION >= QT_VERSION_CHECK(5, 8, 0)
+    unsigned int hh = QDateTime::currentDateTimeUtc().toSecsSinceEpoch();
+#else
     unsigned int hh = QDateTime::currentDateTimeUtc().toTime_t();
-
+#endif
     if (hh < last_reset_sc_in + 1802)//1802=30:02  1800+2  2=seconds
     {
         //qDebug()<<"T Stop 1";
@@ -415,7 +421,7 @@ void MsCore::FastResetSoundCardIn_p()// for pure sound cards
 #if defined _LINUX_
     if (!ftci) //tci
     {
-        rad_open_sound();
+        p_read_snd = rad_open_sound();
     }
 #endif
 
@@ -466,7 +472,7 @@ void MsCore::SetupSettings_(QString dev_in_number,int bpsampl,int latency,int ca
     //if ((QString)rad_sound_state.dev_capt_name==dev_in_number)
     //qDebug()<<"mscore="<<(QString)rad_sound_state.dev_capt_name<<dev_in_number;
     QString str_device_name = (QString)rad_sound_state.dev_capt_name; //qDebug()<<"str_device_name="<<str_device_name;
-    if (str_device_name=="TCI Client Input")
+    if (str_device_name=="TCI Client Input" || str_device_name.startsWith("Flex Native Input"))
     {     	
         fftw_sample_rate = (int)ORG_SAMPLE_RATE_12000;
         in_sample_rate = (int)IN_SAMPLE_RATE_48000;//sample_rate.toInt();
@@ -499,14 +505,14 @@ void MsCore::SetupSettings_(QString dev_in_number,int bpsampl,int latency,int ca
     else is_pulse_a_in = false;
     if (!ftci) //tci
     {
-        rad_open_sound();
+        p_read_snd = rad_open_sound();
         int c_retry = 0;
         if (!is_pulse_a_in && !hCapture)
         {
-            while (!hCapture)
+            while (!hCapture) 
             {
                 usleep(100000);
-                rad_open_sound();
+                p_read_snd = rad_open_sound();
                 c_retry++;
                 if (c_retry>120) break;
             }
@@ -518,7 +524,12 @@ void MsCore::SetupSettings_(QString dev_in_number,int bpsampl,int latency,int ca
 
     usleep(2000);       //1.33=yes 1.34 wait fftw
 
-    last_reset_sc_in = QDateTime::currentDateTimeUtc().toTime_t();// reset time for fast reset
+#if QT_VERSION >= QT_VERSION_CHECK(5, 8, 0)
+    last_reset_sc_in = QDateTime::currentDateTimeUtc().toSecsSinceEpoch();
+#else
+    last_reset_sc_in = QDateTime::currentDateTimeUtc().toTime_t();
+#endif    
+    
     g_read_snd = p_read_snd;//false;  // start reading
     //qDebug()<<"GrandReset";
 }

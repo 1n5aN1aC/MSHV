@@ -1,4 +1,4 @@
-The visual interface is QT5.6.3
+The visual interface is QT5/QT6
 All required libraries are compiled statically and are embedded in the body of the software. 
 Additional libraries are not necessary. 
 All settings and configurations happen immediately and do not need to be restarted, 
@@ -13,6 +13,35 @@ Somerville, G4WJS; Steven Franke, K9AN; Nico Palermo, IV3NWV; Greg Beam,
 KI7MT; Michael Black, W9MDB; Edson Pereira, PY2SDR; Philip Karn, KA9Q;
 and other members of the WSJT Development Group.
 Acknowledgements to IU8LMC, Martino - ARI Caserta for FT2 mode.
+
+
+New in version 2.76.8:	2026-12-18
+Added: For Telnet Clusters connections, detailed disconnect reason if callsign is already connected or login timeout is active.
+Added: In old FT8 decoder, filter for false decodes.
+Added: For Telnet Clusters connections, popup information if user is not registered and spot is not accepted. 
+Correction some crashes in QT6.
+Correction of syntactic errors accumulated during the rewriting of the code up to QT6.
+Major changes for MSHV, software is rewritten to be compatible with QT5 and QT6.
+Added: In Widget "Text Highlight", highlighting "Locator in message".
+Changed: In mode FT, Q65, MSK, if you use Automatic Sequencing (ASeq), after your first TX with report, "report" will be locked to the end of QSO.
+Corrected: Flex panel for ALC level of SliceB.
+
+New in version 2.76.7:	2026-10-05
+Added: Saving column widths in Log Widget and restoring them at startup.
+Corrected: Double TX or RX Ptt, if PC Clock is changed.
+	For example, from background working Clock synchronization software.
+Added: Flex SmartSDR/DAX protocol over VITA-49.
+	Network audio and control, for FLEX-6000/8000 radios.
+	Native FlexRadio VITA-49 audio and control backend, was created by Manoj Ramawarrier, VU2CPL
+	Many thanks for testing to Peter MM0CEZ.
+Corrected: Some errors in TX RX raw data filters.
+Added: In Interface Control RIG, Icom IC-7110.
+Added: In FT8/4/2, reset AP7 decoder if Band changed.
+Corrected: FT8 SD Decoder false decodes.
+Corrected: FT4 Decoder crash.
+Added: UDP commands for Mode Changing in MSHV.
+	Important: not possible to change mode if MSHV is in TX.
+Corrected: In FT2 mode, dupe decode from AVG decoder.
 
 New in version 2.76.6:	2026-04-28
 Corrected: In modes FT4 and FT2, for AP7 decoding, signal strength indication SNR-dB.

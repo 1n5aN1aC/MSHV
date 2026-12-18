@@ -33,6 +33,7 @@ static const int naptypes_4[6][4]=
 //!   5        MyCall DxCall 73            (77 ap bits)
 //!   6        MyCall DxCall RR73          (77 ap bits)
 //!********
+#define I _Complex_I //2.76.8 QT6 problem
 DecoderFt4::DecoderFt4(int id)
 {
     pomFt.initPomFt();
@@ -59,6 +60,7 @@ DecoderFt4::DecoderFt4(int id)
     {
         for (int j= 0; j < 2; ++j) ndec[i][j] = 0;
     }
+    band4 = 200;
     //////////end AP7//////////////////
 }
 DecoderFt4::~DecoderFt4()
@@ -83,6 +85,11 @@ static bool s_lapon4 = false;// only in mshv
 void DecoderFt4::SetStApDecode(bool f)
 {
     s_lapon4 = f;
+}
+static uint8_t s_band4 = 0;
+void DecoderFt4::SetBandChangedStaticAll(uint8_t i)//2.76.7 for reset ap78
+{
+    s_band4 = i; 
 }
 static int s_nQSOProgress4 = 0;
 void DecoderFt4::SetStQSOProgress(int i)
@@ -648,15 +655,20 @@ void DecoderFt4::subtractft4(double *dd,int *itone,double f0,double dt)
     if (first_subsft4)
     {
         //! Create and normalize the filter
-        double window[NFILT+100] __attribute__((aligned(16)));//double *window= new double[NFILT+100];//
+        double window[NFILT+256] __attribute__((aligned(16)));//double *window= new double[NFILT+100];//
         double fac=1.0/double(NFFT);
         double sum=0.0;
+        for (int i = 0; i < NMAX+20; ++i) 
+		{
+			if (i < NFILT+100) window[i] = 0.0;
+			cw_subsft4[i] = 0.0+0.0*I;
+		}
         for (int j = -NFILT/2; j < NFILT/2; ++j)
         {//do j=-NFILT/2,NFILT/2
             window[j+offset_w]=cos(pi*(double)j/(double)NFILT)*cos(pi*(double)j/(double)NFILT);
             sum+=window[j+offset_w];
         }
-        pomAll.zero_double_comp_beg_end(cw_subsft4,0,NMAX+25);
+        //pomAll.zero_double_comp_beg_end(cw_subsft4,0,NMAX+25);
         if (sum<=0.0) // no devide by zero
             sum=0.01;
         for (int i = 0; i < NFILT+1; ++i)
@@ -668,7 +680,7 @@ void DecoderFt4::subtractft4(double *dd,int *itone,double f0,double dt)
         for (int i = 0; i < NMAX; ++i)
             cw_subsft4[i]*=fac;
         first_subsft4=false;
-        //delete [] window;
+        //qDebug()<<"SubCW="<<creal(cw_subsft4[13020])<<creal(cw_subsft4[50800])<<creal(cw_subsft4[60000]);
     }
 
     for (int i = 0; i < NFRAME; ++i)
@@ -874,9 +886,9 @@ void DecoderFt4::get_ft4_bitmetrics(double complex *cd,double bitmetrics_[5][220
 int DecoderFt4::ft4_even_odd(QString s)//res=0 (even first), or res=1 (odd second)
 {
     bool res = 0;
-    if (s.count()<6) return 0; //2.70 protection
-    int time_ss =  s.midRef(4,2).toInt();//get seconds 120023
-    int time_mm =  s.midRef(2,2).toInt();//get min 120023
+    if (s.size()<6) return 0; //2.70 protection
+    int time_ss =  s.mid(4,2).toInt();//get seconds 120023
+    int time_mm =  s.mid(2,2).toInt();//get min 120023
     int time_ms = 0;
     if (time_ss == 7 || time_ss == 22 || time_ss == 37 || time_ss == 52) time_ms = 50;
     int time_p = (time_mm*6000)+(time_ss*100)+time_ms;
@@ -993,7 +1005,7 @@ void DecoderFt4::ft4_a7_save(QString nutc,double dt,double f,QString msg)
     f0[1][j][i]=f;
     msg0[1][j][i]=w[0].trimmed()+" "+w[1].trimmed();
     QString s = w[1].trimmed();
-    if (w[0].mid(0,3)=="CQ " && s.count()<=2)
+    if (w[0].mid(0,3)=="CQ " && s.size()<=2)
     {
         msg0[1][j][i]="CQ "+w[1].trimmed()+" "+w[2].trimmed();//Save "CQ DX Call_2" ???
     }
@@ -1252,12 +1264,12 @@ void DecoderFt4::PrintMsg(QString tmm,int nsnr,double xdt,double f1,QString mess
         emit EmitDecodetTextFt(list);//1.27 psk rep   fopen bool true    false no file open
         have_dec = true; //if (do_avg) ft4_clravg(jseq_a);
     }
-    if (!s_fopen4 && message.count()>2) ft4_a7_save(s_time4,xdt,f1,message);
+    if (!s_fopen4 && message.size()>2) ft4_a7_save(s_time4,xdt,f1,message);
 }
 void DecoderFt4::ft4_decode(double *dd,double f0a,double f0b,double f0a1,double f0b1,double fqso,bool &have_dec)//,int /*npts no need*/)
 {
     have_dec = false;
-    const int NDOWN=18;                 //!Downsample factor
+    const int NDOWN=18;//!Downsample factor
     const int NSPS=576;
     const int NSS=NSPS/NDOWN;//=32
     const int ND=87;
@@ -1269,7 +1281,7 @@ void DecoderFt4::ft4_decode(double *dd,double f0a,double f0b,double f0a1,double 
     const int c_cb = NDMAX;//=4032
     const int c_cd = NN*NSS;//=3296
     const int c_cd2 = NDMAX;//=4032
-    double fs=DEC_SAMPLE_RATE/(double)NDOWN;                //!Sample rate after downsampling
+    double fs=DEC_SAMPLE_RATE/(double)NDOWN;  //!Sample rate after downsampling
     //double dt=1.0/fs;                         //!Sample interval after downsample (s)
     //tt=NSPS*dt                      //!Duration of "itone" symbols (s)
     //txt=NZ*dt                       //!Transmission length (s) without ramp up/down
@@ -1351,7 +1363,6 @@ void DecoderFt4::ft4_decode(double *dd,double f0a,double f0b,double f0a1,double 
     {
         if (ndec[1][jseq_a7]==0) c_zerop++; //2.66 HV add
         else c_zerop=0;
-
         int iz=ndec[1][jseq_a7];
         for (int i = 0; i < iz; ++i)
         {
@@ -1359,15 +1370,15 @@ void DecoderFt4::ft4_decode(double *dd,double f0a,double f0b,double f0a1,double 
             f0[0][jseq_a7][i]   = f0[1][jseq_a7][i];
             msg0[0][jseq_a7][i] = msg0[1][jseq_a7][i];
         }
-        int t_ss1 =  s_time4.midRef(4,2).toInt();
-        int t_mm1 =  s_time4.midRef(2,2).toInt();
-        int t_hh1 =  s_time4.midRef(0,2).toInt();
+        int t_ss1 =  s_time4.mid(4,2).toInt();
+        int t_mm1 =  s_time4.mid(2,2).toInt();
+        int t_hh1 =  s_time4.mid(0,2).toInt();
         int t_p1  = (t_hh1*3600)+(t_mm1*60)+t_ss1;
-        t_ss1 =  nutc0.midRef(4,2).toInt();
-        t_mm1 =  nutc0.midRef(2,2).toInt();
-        t_hh1 =  nutc0.midRef(0,2).toInt();
+        t_ss1 =  nutc0.mid(4,2).toInt();
+        t_mm1 =  nutc0.mid(2,2).toInt();
+        t_hh1 =  nutc0.mid(0,2).toInt();
         int t_p0  = (t_hh1*3600)+(t_mm1*60)+t_ss1;
-        if (t_p1-t_p0>22 || c_zerop>2)//2.66 HV add=3p   if (t_p1-t_p0>60 || c_zerop>3)//2.66 HV add=4p
+        if (t_p1-t_p0>22 || c_zerop>2 || s_band4!=band4)//2.66 HV add=3p   if (t_p1-t_p0>60 || c_zerop>3)//2.66 HV add=4p
         {
             //FT4 22 and 3 for 3 periods//30 and 4 for 4 periods ...
             //1. We lost 3 periods (no decode),= data is not actual, ap7 not permitted
@@ -1381,7 +1392,8 @@ void DecoderFt4::ft4_decode(double *dd,double f0a,double f0b,double f0a1,double 
             //dt0[0][1][i]=0.0;
             //f0[0][1][i]=0.0;
             //}
-            c_zerop=0;
+            c_zerop=0; //qDebug()<<"Reset4="<<s_band4<<band4;
+            band4=s_band4;
         }
         else
         {
@@ -1476,11 +1488,11 @@ void DecoderFt4::ft4_decode(double *dd,double f0a,double f0b,double f0a1,double 
         int i3;
         int n3;
         bool unpk77_success;
-        if (mycall.count()<3) goto c10;//if(len(trim(mycall)) .lt. 3) go to 10
+        if (mycall.size()<3) goto c10;//if(len(trim(mycall)) .lt. 3) go to 10
 
         nohiscall=false;
         hiscall0_ft4=hiscall;
-        if (hiscall0_ft4.count()<3)//if(len(trim(hiscall0)).lt.3) then
+        if (hiscall0_ft4.size()<3)//if(len(trim(hiscall0)).lt.3) then
         {
             hiscall0_ft4=mycall;  //! use mycall for dummy hiscall - mycall won't be hashed.
             nohiscall=true;
@@ -1808,7 +1820,7 @@ c10:
                                 break;
                             }
                         }
-                        if (message.count()<1) ldupe=true;//2.76.6
+                        if (message.size()<1) ldupe=true;//2.76.6
                         if (ldupe) break;// inportent for subtract
 
                         decodes[ndecodes]=message;
@@ -1848,7 +1860,7 @@ c10:
             int i2=message.indexOf(" ",i1+1);
             QString call_1=message.mid(0,i1);
             QString call_2=message.mid(i1+1,i2-i1-1);
-            QString grid4 =message.mid(i2+1,4); //qDebug()<<i1<<i2+1<<i2+1+4<<message.count()<<message;
+            QString grid4 =message.mid(i2+1,4); //qDebug()<<i1<<i2+1<<i2+1+4<<message.size()<<message;
             //if(grid4.eq.'RR73' .or. index(grid4,'+').gt.0 .or. index(grid4,'-').gt.0) grid4='    '
             if (grid4=="RR73" || grid4.indexOf("+")>-1 || grid4.indexOf("-")>-1) grid4="    ";
             double xdt=dt0[0][jseqr][i];
